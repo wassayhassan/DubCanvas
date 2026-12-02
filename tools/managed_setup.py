@@ -185,7 +185,7 @@ def provision(root, uv, quality=False):
     settings = dict(paths, msst_path=str(msst), bandit_config=str(config), bandit_checkpoint=str(checkpoint),
                     bandit_config_sha256=digest_file(config), bandit_sha256=digest_file(checkpoint),
                     translation_model_path=str(model_path), translation_adapter_sha256=HY_ADAPTER_SHA256,
-                    voice_engine='qwen', review_provider='local', allow_cloud=False)
+                    voice_engine='kokoro', review_provider='local', allow_cloud=False)
     # This script's Python is intentionally stdlib-only; preflight runs in the core environment.
     temp = root / 'quality-pending.json'; atomic_json(temp, settings)
     run([paths['separator_python'], '-c', 'import json,sys; from anime_dubber.quality_models import options; from anime_dubber.quality_worker import load; load("separator", options(json.load(open(sys.argv[1]))))', temp], env=env)

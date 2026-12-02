@@ -290,7 +290,13 @@ def sanitize_name(text: str, max_len: int = 80) -> str:
     return (text or "video")[:max_len]
 
 
+def is_dub_job_folder(folder: Path) -> bool:
+    return folder.parent.name == "Jobs" and re.fullmatch(r"job_[0-9a-f]{32}", folder.name) is not None
+
+
 def source_key(source: str, output_dir: Optional[Path] = None) -> str:
+    if output_dir is not None and is_dub_job_folder(Path(output_dir)):
+        return Path(output_dir).name
     p = Path(source).expanduser()
     if p.exists() or p.is_absolute():
         base = sanitize_name(p.stem)

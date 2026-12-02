@@ -60,6 +60,10 @@ def serve() -> int:
                 result = service.system_check()
             elif method == "list_voices":
                 result = service.list_voices()
+            elif method == "start_dub_job":
+                result = service.start_dub_job(params)
+            elif method == "job_history":
+                result = service.job_history(str(params.get("output_dir") or ""))
             elif method == "run_job":
                 result = {"job_id": service.start_job(params, analysis=False)}
             elif method == "analyze_characters":

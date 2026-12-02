@@ -37,15 +37,12 @@ final class AppState: ObservableObject {
     @Published var selection: SidebarDestination? = .projects
 
     @Published var source = ""
-    @Published var projectName = ""
     @Published var sourceInspection: SourceInspection?
     @Published var sourceValidationIssue: String?
     @Published var sourceValidationPending = false
-    private enum PendingSourceAction { case firstDub, projectOnly }
+    private enum PendingSourceAction { case firstDub }
     private var pendingSourceAction: PendingSourceAction?
     private var inspectionRequests: [String: String] = [:]
-    @Published var dubName = ""
-    @Published var versionVoiceOverrides: [String: [String: String]] = [:]
     @Published var targetLanguage = "en"
     @Published var outputFolder = "~/Movies/DubCanvas"
     @Published var seriesID = ""
@@ -150,14 +147,9 @@ final class AppState: ObservableObject {
     @Published var startPending = false
     @Published var jobStartPending = false
     @Published var activeJobID: String?
-    private var pendingQuickStart = false
-    private var pendingQuickProjectID: String?
     private var openResultForJobID: String?
-    private var openSubtitlesOnFinish = false
-    private var subtitlesJobFinished = false
     private var awaitingDubJob = false
     private var finishedBeforeStartResponse: Set<String> = []
-    private var analyzingCurrentJob = false
     private var pendingReviewJobID: String?
     @Published var systemCheckItems: [SystemCheckItem] = []
     @Published var showingSystemCheck = false
@@ -196,12 +188,6 @@ final class AppState: ObservableObject {
 
     deinit {
         backend.stop()
-    }
-
-    var canStartJob: Bool {
-        guard !ManagedSetup.shared.busy else { return false }
-        guard case .ready = backendState else { return false }
-        return currentProject != nil && activeJobID == nil && !jobStartPending
     }
 
     var settingsSnapshot: SettingsSnapshot {
@@ -420,28 +406,6 @@ final class AppState: ObservableObject {
         return false
     }
 
-    func projectNameProblem(excluding projectID: String? = nil) -> String? {
-        let name = projectName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty { return "Enter a project name." }
-        let normalized = name.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
-        if projects.contains(where: {
-            $0.id != projectID &&
-            $0.name.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased() == normalized
-        }) {
-            return "A project with this name already exists. Choose a different name."
-        }
-        return nil
-    }
-
-    var suggestedProjectName: String? {
-        let base = projectName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !base.isEmpty, projectNameProblem() != nil else { return nil }
-        let taken = Set(projects.map { $0.name.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased() })
-        var number = 2
-        while taken.contains("\(base) \(number)".lowercased()) { number += 1 }
-        return "\(base) \(number)"
-    }
-
     func resetSourceInspection() {
         sourceInspection = nil
         sourceValidationIssue = nil
@@ -488,7 +452,7 @@ final class AppState: ObservableObject {
         if translationProvider == .cloud && (!cloudConsent || !cloudEndpoint.hasPrefix("https://") || cloudModel.isEmpty) {
             return "Cloud translation needs an HTTPS endpoint, model and permission to send dialogue."
         }
-        if let issue = projectNameProblem() { return issue }
+
         let input = source.trimmingCharacters(in: .whitespacesAndNewlines)
         if input.isEmpty { return "Choose a video file or paste a video page link." }
         if let url = URL(string: input), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
@@ -534,7 +498,6 @@ final class AppState: ObservableObject {
         jobIssue = ""
         jobIssueDetail = ""
         startPending = true
-        pendingQuickStart = true
         selection = .newProject
         statusText = "Checking your setup…"
         do {
@@ -545,8 +508,6 @@ final class AppState: ObservableObject {
     }
 
     private func failQuickStart(_ message: String) {
-        pendingQuickStart = false
-        pendingQuickProjectID = nil
         startPending = false
         jobIssue = message
         jobIssueDetail = message
@@ -554,15 +515,14 @@ final class AppState: ObservableObject {
         selection = .newProject
     }
 
-    func startJob(analysis: Bool) {
-        guard canStartJob, let project = currentProject else { return }
+    private func startDubJob() {
         guard let glossary = try? parsedGlossary() else {
             jobIssue = "The project glossary must be a JSON object of text terms."
             return
         }
 
         jobStartPending = true
-        awaitingDubJob = !analysis && outputMode == .dub
+        awaitingDubJob = true
         openResultForJobID = nil
         savePreferences()
         let threshold: Any = speakerThreshold == 0 ? NSNull() : speakerThreshold
@@ -576,14 +536,14 @@ final class AppState: ObservableObject {
         let params: [String: Any] = [
             "pipeline_profile": pipelineProfile,
             "quality_settings": parsedQualitySettings ?? [:],
-            "source": project.source,
+            "source": source.trimmingCharacters(in: .whitespacesAndNewlines),
             "verify_setup": true,
-            "output_dir": project.outputDir,
-            "series_id": project.seriesID,
-            "mode": outputMode.rawValue,
+            "output_dir": outputFolder,
+            "series_id": seriesID,
+            "mode": "dub",
             "target_language": targetLanguage,
             "source_language": "auto",
-            "dub_name": dubName,
+            "dub_name": sourceInspection?.title ?? "",
             "asr": [
                 "provider": asrProvider.rawValue,
                 "mlx_model": mlxWhisperModel,
@@ -632,34 +592,29 @@ final class AppState: ObservableObject {
             "resume": resumeCachedWork,
             "review_before_dub": reviewBeforeDub,
             "review_model": reviewModel,
-            "voice_overrides": versionVoiceOverrides,
         ]
 
         do {
-            statusText = analysis ? "Starting character analysis…" : "Starting dub…"
+            statusText = "Starting dub…"
             progressFraction = nil
             currentStage = "preparing"
             stageDetail = "Preparing video"
             downloadDetail = ""
             jobIssue = ""
-            if analysis { activityExpanded = true }
-            let id = analysis ? "analyze-\(UUID().uuidString)" : "run-\(UUID().uuidString)"
+            let id = "run-\(UUID().uuidString)"
             _ = try backend.send(
-                method: analysis ? "analyze_characters" : "run_job",
+                method: "start_dub_job",
                 params: params,
                 id: id
             )
-            versionVoiceOverrides = [:]
-            if !analysis { selection = .overview }
-            openSubtitlesOnFinish = !analysis && outputMode == .subtitles
-            subtitlesJobFinished = false
+            selection = .overview
         } catch {
             jobStartPending = false
             awaitingDubJob = false
             activity.append(ActivityEntry(kind: .error, message: error.localizedDescription))
             statusText = "Could not start"
             jobIssue = error.localizedDescription
-            if !analysis { selection = .overview }
+            selection = .newProject
         }
     }
 
@@ -719,7 +674,7 @@ final class AppState: ObservableObject {
     func refreshProjects() {
         do {
             _ = try backend.send(
-                method: "list_projects",
+                method: "job_history",
                 params: ["output_dir": outputFolder],
                 id: "projects-\(UUID().uuidString)"
             )
@@ -728,62 +683,19 @@ final class AppState: ObservableObject {
         }
     }
 
-    func createProject() {
-        if let issue = projectNameProblem() {
-            jobIssue = issue
-            return
-        }
-        guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            statusText = "Choose a source video first."
-            return
-        }
-        guard sourceIsInspected(for: .projectOnly) else { return }
-        do {
-            _ = try backend.send(method: "create_project", params: [
-                "source": source.trimmingCharacters(in: .whitespacesAndNewlines),
-                "output_dir": outputFolder,
-                "name": projectName,
-                "series_id": seriesID,
-                "source_title": sourceInspection?.title ?? "",
-            ], id: "create-project-\(UUID().uuidString)")
-        } catch {
-            statusText = error.localizedDescription
-        }
-    }
-
-    func saveProjectSettings() {
-        guard let project = currentProject else { return }
-        if let issue = projectNameProblem(excluding: project.id) {
-            jobIssue = issue
-            return
-        }
-        jobIssue = ""
-        do {
-            let glossary = try parsedGlossary()
-            _ = try backend.send(method: "update_project", params: [
-                "project_id": project.id, "output_dir": project.outputDir,
-                "name": projectName, "series_id": seriesID,
-                "context": seriesContext, "glossary": glossary, "asr_prompt": asrPrompt,
-            ], id: "update-project-\(UUID().uuidString)")
-        } catch { statusText = error.localizedDescription }
-    }
-
     func openProject(_ project: ProjectSummary) {
         let keepDestination = selectedProjectID == project.id ? selection : nil
         if characterMaps.first(where: { $0.path == selectedCharacterMapPath })?.sourceKey != project.id {
-            versionVoiceOverrides = [:]
             selectedCharacterMapPath = nil
             characters = []
             jobIssue = ""
         }
         selectedProjectID = project.id
         source = project.source
-        outputFolder = project.outputDir
         seriesID = project.seriesID
         seriesContext = project.context
         asrPrompt = project.asrPrompt
         projectGlossary = String(data: (try? JSONEncoder().encode(project.glossary)) ?? Data("{}".utf8), encoding: .utf8) ?? "{}"
-        projectName = project.name
         selection = keepDestination ?? .overview
         refreshCharacterMaps()
     }
@@ -791,9 +703,6 @@ final class AppState: ObservableObject {
     func newProject() {
         selectedProjectID = nil
         source = ""
-        projectName = ""
-        dubName = ""
-        versionVoiceOverrides = [:]
         seriesID = ""
         seriesContext = ""
         projectGlossary = "{}"
@@ -807,55 +716,6 @@ final class AppState: ObservableObject {
     func selectDub(_ dub: DubSummary) {
         targetLanguage = dub.language
         selection = .dub(dub.id)
-    }
-
-    func regenerate(_ dub: DubSummary) {
-        targetLanguage = dub.language
-        dubName = dub.name + " (new version)"
-        let config = dub.config
-        pipelineProfile = config["pipeline_profile"] as? String ?? "legacy"
-        if let quality = config["quality_settings"] as? [String: Any],
-           let data = try? JSONSerialization.data(withJSONObject: quality, options: [.prettyPrinted, .sortedKeys]),
-           let string = String(data: data, encoding: .utf8) { qualitySettingsJSON = string }
-        versionVoiceOverrides = config["voice_overrides"] as? [String: [String: String]] ?? [:]
-        translationProvider = TranslationProvider(rawValue: config["translation"] as? String ?? "") ?? translationProvider
-        voiceProvider = VoiceProvider(rawValue: config["tts_engine"] as? String ?? "") ?? voiceProvider
-        asrProvider = ASRProvider(rawValue: config["asr_provider"] as? String ?? "") ?? asrProvider
-        fasterWhisperModel = config["faster_whisper_model"] as? String ?? fasterWhisperModel
-        mlxWhisperModel = config["mlx_whisper_model"] as? String ?? mlxWhisperModel
-        llmModel = config["llm_model"] as? String ?? llmModel
-        reviewModel = config["review_model"] as? String ?? reviewModel
-        cloudEndpoint = config["cloud_translation_url"] as? String ?? ""
-        cloudModel = config["cloud_translation_model"] as? String ?? ""
-        cloudConsent = config["cloud_translation_consent"] as? Bool ?? false
-        ollamaModel = config["ollama_model"] as? String ?? ollamaModel
-        ollamaURL = config["ollama_url"] as? String ?? ollamaURL
-        fallbackVoice = config["voice"] as? String ?? fallbackVoice
-        chatterboxReferenceAudio = config["chatterbox_reference_audio"] as? String ?? chatterboxReferenceAudio
-        autoSourceVoices = config["auto_voice_references"] as? Bool ?? autoSourceVoices
-        chatterboxExpressiveness = (config["chatterbox_expressiveness"] as? NSNumber)?.doubleValue ?? chatterboxExpressiveness
-        chatterboxTurbo = config["chatterbox_turbo"] as? Bool ?? chatterboxTurbo
-        kokoroVoice = config["kokoro_voice"] as? String ?? kokoroVoice
-        piperModel = config["piper_model"] as? String ?? piperModel
-        elevenLabsVoiceID = config["elevenlabs_voice_id"] as? String ?? elevenLabsVoiceID
-        detectCharacters = config["multi_character"] as? Bool ?? detectCharacters
-        speakerBackend = config["speaker_backend"] as? String ?? speakerBackend
-        backgroundVolume = (config["background_volume"] as? NSNumber)?.doubleValue ?? backgroundVolume
-        dubVolume = (config["dub_volume"] as? NSNumber)?.doubleValue ?? dubVolume
-        backgroundDucking = config["ducking"] as? Bool ?? backgroundDucking
-        reviewBeforeDub = config["review_before_dub"] as? Bool ?? true
-        selection = .newDub
-    }
-
-    func deleteDub(_ dub: DubSummary) {
-        guard let project = currentProject else { return }
-        do {
-            _ = try backend.send(method: "delete_dub", params: [
-                "output_dir": project.outputDir, "project_id": project.id, "dub_id": dub.id,
-            ], id: "delete-dub-\(UUID().uuidString)")
-        } catch {
-            statusText = error.localizedDescription
-        }
     }
 
     func deleteProject(_ project: ProjectSummary) {
@@ -872,24 +732,11 @@ final class AppState: ObservableObject {
         }
     }
 
-    func useProject(_ project: ProjectSummary) {
-        openProject(project)
-        selection = .newDub
-    }
-
-    func openProjectOutput(_ project: ProjectSummary) {
-        let preferred = project.artifacts["dubbed_video"]
-            ?? project.artifacts["english_srt"]
-            ?? project.artifacts.values.first
-        guard let preferred, !preferred.isEmpty else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: preferred)])
-    }
-
     func refreshCharacterMaps() {
         do {
             _ = try backend.send(
                 method: "list_character_maps",
-                params: ["output_dir": outputFolder],
+                params: ["output_dir": currentProject?.outputDir ?? outputFolder],
                 id: "character-maps-\(UUID().uuidString)"
             )
         } catch {
@@ -954,7 +801,7 @@ final class AppState: ObservableObject {
             : "This is \(characterDraft.displayName) speaking in English."
 
         let inheritedProvider = characterDraft.ttsProvider == "inherit"
-            ? (pipelineProfile == "quality_v1" ? (parsedQualitySettings?["voice_engine"] as? String ?? "qwen") : voiceProvider.rawValue)
+            ? (pipelineProfile == "quality_v1" ? (parsedQualitySettings?["voice_engine"] as? String ?? "kokoro") : voiceProvider.rawValue)
             : characterDraft.ttsProvider
         let reference = !characterDraft.referenceAudio.isEmpty
             ? characterDraft.referenceAudio
@@ -1094,18 +941,14 @@ final class AppState: ObservableObject {
                 deletingProjectID = nil
                 projectDeletionError = message
             }
-            if id.hasPrefix("quick-") || (pendingQuickStart && id.hasPrefix("create-project-")) {
+            if id.hasPrefix("quick-") {
                 failQuickStart(message)
-            } else if id.hasPrefix("create-project-") || id.hasPrefix("update-project-") {
-                jobIssue = message
-            } else if id.hasPrefix("projects-") && pendingQuickStart {
-                failQuickStart("Could not load the new project: \(message)")
             } else if id.hasPrefix("run-") || id.hasPrefix("resume-") || id.hasPrefix("analyze-") {
                 jobStartPending = false
                 awaitingDubJob = false
                 jobIssue = message
                 jobIssueDetail = message
-                if !id.hasPrefix("analyze-") { selection = .overview }
+                selection = selectedProjectID == nil ? .newProject : .overview
             }
             if id.hasPrefix("save-character-") {
                 characterSaveMessage = message
@@ -1127,7 +970,7 @@ final class AppState: ObservableObject {
             let action = pendingSourceAction
             pendingSourceAction = nil
             if action == .firstDub { quickStart() }
-            if action == .projectOnly { createProject() }
+
 
         case "hello":
             let version = result["version"] as? String ?? "ready"
@@ -1193,21 +1036,14 @@ final class AppState: ObservableObject {
             if !missing.isEmpty {
                 failQuickStart("Setup needed: \(missing.joined(separator: ", ")). Open System Check for details, then retry.")
             } else {
-                do {
-                    statusText = "Creating project…"
-                    _ = try backend.send(method: "create_project", params: [
-                        "source": source.trimmingCharacters(in: .whitespacesAndNewlines),
-                        "output_dir": outputFolder,
-                        "name": projectName,
-                        "series_id": seriesID,
-                        "source_title": sourceInspection?.title ?? "",
-                    ], id: "create-project-quick-\(UUID().uuidString)")
-                } catch { failQuickStart(error.localizedDescription) }
+                startPending = false
+                startDubJob()
             }
 
         default:
             if id.hasPrefix("run-") || id.hasPrefix("analyze-") || id.hasPrefix("resume-") {
                 if let jobID = result["job_id"] as? String {
+                    if let id = result["project_id"] as? String { selectedProjectID = id }
                     let finishedEarly = finishedBeforeStartResponse.remove(jobID) != nil
                     let isDub = awaitingDubJob
                     jobStartPending = false
@@ -1229,15 +1065,6 @@ final class AppState: ObservableObject {
             } else if id.hasPrefix("projects-") {
                 let rows = resultAny as? [[String: Any]] ?? []
                 projects = rows.compactMap(ProjectSummary.init(dictionary:))
-                if let pendingQuickProjectID,
-                   projects.contains(where: { $0.id == pendingQuickProjectID }) {
-                    self.pendingQuickProjectID = nil
-                    pendingQuickStart = false
-                    startPending = false
-                    outputMode = .dub
-                    startJob(analysis: false)
-                    selection = .overview
-                }
                 if let openResultForJobID,
                    let project = projects.first(where: { $0.dubs.contains(where: { $0.jobID == openResultForJobID && $0.status != "running" }) }),
                    let dub = project.dubs.first(where: { $0.jobID == openResultForJobID }) {
@@ -1246,11 +1073,6 @@ final class AppState: ObservableObject {
                         selectedProjectID = project.id
                         selection = .dub(dub.id)
                     }
-                }
-                if openSubtitlesOnFinish && subtitlesJobFinished {
-                    openSubtitlesOnFinish = false
-                    subtitlesJobFinished = false
-                    if selection == .overview { selection = .subtitles }
                 }
                 if let pendingReviewJobID {
                     if let waiting = currentProject?.dubs.first(where: { $0.jobID == pendingReviewJobID && $0.status == "paused" && $0.error == "Subtitle review required before voice generation" }) {
@@ -1268,28 +1090,6 @@ final class AppState: ObservableObject {
                 if let dub = currentProject?.dubs.first(where: { suffix.hasPrefix($0.id + "-") }) {
                     resumeDub(dub)
                 }
-            } else if id.hasPrefix("create-project-") {
-                jobIssue = ""
-                selectedProjectID = result["project_id"] as? String
-                if id.hasPrefix("create-project-quick-") {
-                    pendingQuickProjectID = selectedProjectID
-                    if selectedProjectID == nil {
-                        failQuickStart("The processing service did not return a project ID. Reconnect and try again.")
-                        return
-                    }
-                    statusText = "Preparing dub…"
-                    selection = .overview
-                } else {
-                    selection = .overview
-                }
-                refreshProjects()
-            } else if id.hasPrefix("update-project-") {
-                jobIssue = ""
-                statusText = "Project saved"
-                refreshProjects()
-            } else if id.hasPrefix("delete-dub-") {
-                selection = .dubs
-                refreshProjects()
             } else if id.hasPrefix("delete-project-") {
                 if let deletedID = result["project_id"] as? String {
                     if selectedProjectID == deletedID {
@@ -1356,7 +1156,6 @@ final class AppState: ObservableObject {
         switch event {
         case "job_started":
             appendLog(.info, "Job started")
-            analyzingCurrentJob = data["kind"] as? String == "analyze"
             if let jobID = payload["job_id"] as? String, jobStartPending {
                 activeJobID = jobID
                 if awaitingDubJob { openResultForJobID = jobID }
@@ -1412,20 +1211,12 @@ final class AppState: ObservableObject {
             if jobStartPending, let jobID = payload["job_id"] as? String {
                 finishedBeforeStartResponse.insert(jobID)
             }
-            if status != "completed" { openSubtitlesOnFinish = false }
-            subtitlesJobFinished = openSubtitlesOnFinish && status == "completed"
             pendingReviewJobID = status == "paused" ? payload["job_id"] as? String : nil
-            let showVoices = analyzingCurrentJob && status == "completed"
-            analyzingCurrentJob = false
             activeJobID = nil
             progressFraction = status == "completed" ? 1 : nil
             statusText = status == "completed" ? "Completed" : status.capitalized
             refreshProjects()
             refreshCharacterMaps()
-            if showVoices {
-                selection = .overview
-                statusText = "Source analysis ready"
-            }
 
         default:
             break

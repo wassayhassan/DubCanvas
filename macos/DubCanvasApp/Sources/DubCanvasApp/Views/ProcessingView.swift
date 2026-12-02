@@ -18,7 +18,7 @@ struct ProcessingView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(state.outputMode == .subtitles ? "Your subtitles" : "Your dub")
+                Text("Your dub")
                     .font(.largeTitle.bold())
                 Text(state.source.isEmpty ? "Preparing your video" :
                      (URL(string: state.source)?.scheme == "https" || URL(string: state.source)?.scheme == "http" ?
@@ -42,7 +42,7 @@ struct ProcessingView: View {
                 } else {
                     GroupBox("Progress") {
                         VStack(alignment: .leading, spacing: 16) {
-                            Text(state.startPending ? "Checking your setup and creating a project…" :
+                            Text(state.startPending ? "Checking your setup and starting your job…" :
                                  state.activeJobID == nil ? state.statusText :
                                  steps.first(where: { $0.0 == state.currentStage })?.1 ?? "Processing video")
                                 .font(.headline)

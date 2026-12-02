@@ -77,12 +77,7 @@ struct QualitySettingsView: View {
                 TextField("Episode evidence ledger JSON (optional)", text: string("episode_context_path"))
             }
             Section("Speech and Timing") {
-                Picker("Quality voice engine", selection: string("voice_engine", default: "qwen")) {
-                    Text("Qwen expressive presets").tag("qwen")
-                    Text("Kokoro American presets").tag("kokoro")
-                    Text("Eleven v4 · cloud").tag("elevenlabs")
-                    Text("IndexTTS2.5 · optional reference clone").tag("index_clone")
-                }
+                QualityVoicePicker()
                 Picker("Qwen default for new speakers", selection: string("qwen_speaker", default: "Aiden")) {
                     ForEach(["Aiden", "Ryan", "Vivian", "Serena", "Uncle_Fu", "Dylan", "Eric", "Ono_Anna", "Sohee"], id: \.self) { Text($0).tag($0) }
                 }
@@ -115,5 +110,26 @@ struct QualitySettingsView: View {
     private func model(_ title: String, _ stage: String, _ fallback: String) -> some View {
         let models = state.parsedQualitySettings?["models"] as? [String: [String: Any]]
         return LabeledContent(title, value: models?[stage]?["repo"] as? String ?? fallback)
+    }
+}
+
+struct QualityVoicePicker: View {
+    @EnvironmentObject private var state: AppState
+    private var engine: Binding<String> {
+        Binding(get: { state.parsedQualitySettings?["voice_engine"] as? String ?? "kokoro" }, set: { value in
+            var settings = state.parsedQualitySettings ?? [:]
+            settings["voice_engine"] = value
+            if let data = try? JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys]) {
+                state.qualitySettingsJSON = String(decoding: data, as: UTF8.self)
+            }
+        })
+    }
+    var body: some View {
+                Picker("Quality voice engine", selection: engine) {
+                    Text("Qwen expressive presets").tag("qwen")
+                    Text("Kokoro American presets").tag("kokoro")
+                    Text("Eleven v4 · cloud").tag("elevenlabs")
+                    Text("IndexTTS2.5 · optional reference clone").tag("index_clone")
+                }
     }
 }

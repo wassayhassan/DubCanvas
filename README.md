@@ -1,6 +1,6 @@
 # DubCanvas
 
-Create subtitles and multilingual video dubs on your Mac. Each project contains one source video and multiple dub versions, so you can try another language or voice without repeating source analysis.
+DubCanvas turns a video into a dubbed video and subtitles. Each new job owns one dub.
 
 ## Install
 
@@ -14,15 +14,13 @@ Keep an internet connection during setup and initial model downloads. Models can
 
 ## Make a dub
 
-1. Choose **New Project**, name it, and add a video file or video URL.
-2. Select a target language and start a dub, or create a subtitles-only project.
-3. Follow progress in the project, then preview and export the result.
-4. Choose **New Dub** within the project to try another language or voice.
+1. Choose **Create New Job** and add a video file or video URL.
+2. Select the target language and voice, then start the dub.
+3. Follow progress, then preview or export the result. To try a different voice or language, start another job with the same video.
 
 - **Voices:** English dubs default to Kokoro preset voices. Voice cloning is optional through Chatterbox and source voice references in Advanced. Other languages require a compatible engine, such as Chatterbox Multilingual or ElevenLabs; cloud providers require credentials.
 - **Outputs:** SRT/VTT subtitles, soft subtitles in the exported video, the dub and original audio tracks. Unfit lines keep their subtitle, omit the voice, and appear in a timing review report. Review these before publishing.
-- **Project context:** Add names, terminology and recognition hints in Project Settings. Optional cloud translation requires an endpoint, model, key and explicit dialogue-sharing consent.
-- **Resume:** Keep the project's work folder to reuse analysis and completed stages.
+- **Resume:** Keep the job's work folder to reuse analysis and completed stages.
 - **Troubleshooting:** Open **Activity & Logs** to copy or save stage logs. Session and update logs are in `~/Library/Logs/DubCanvas`.
 
 ### Experimental quality pipeline

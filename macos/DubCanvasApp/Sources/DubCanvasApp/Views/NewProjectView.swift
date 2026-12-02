@@ -4,11 +4,9 @@ import SwiftUI
 
 struct NewProjectView: View {
     @EnvironmentObject private var state: AppState
-    @State private var detailsExpanded = false
     @State private var showingLinkField = false
     @State private var thumbnail: NSImage?
     @State private var dropTargeted = false
-    @State private var proposedNameFromSource = ""
     @FocusState private var linkFocused: Bool
 
     private var hasLocalFile: Bool {
@@ -23,9 +21,9 @@ struct NewProjectView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("New Project", systemImage: "folder.badge.plus")
+                    Label("New Job", systemImage: "folder.badge.plus")
                         .font(.largeTitle.bold())
-                    Text("Start with one video. DubCanvas keeps its transcript, speakers and subtitles together so every dub version stays consistent.")
+                    Text("Choose a video, target language, and voice.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -34,7 +32,7 @@ struct NewProjectView: View {
                 sourceSection
                 identitySection
                 expectations
-                detailsSection
+
 
                 if !state.jobIssue.isEmpty {
                     issueRow(state.jobIssue, symbol: "exclamationmark.triangle", color: .orange)
@@ -54,50 +52,25 @@ struct NewProjectView: View {
                 }
 
                 HStack(alignment: .center, spacing: 16) {
-                    Button("Create Project and Start \(languageName) Dub") { state.quickStart() }
+                    Button("Start \(languageName) Dub") { state.quickStart() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .disabled(!state.canQuickStart || state.quickStartProblem != nil || state.sourceValidationPending)
                     if state.sourceValidationPending { ProgressView().controlSize(.small) }
                 }
                 .padding(.top, 6)
-                Button("Create Without Dub") { state.createProject() }
-                    .buttonStyle(.link)
-                    .disabled(!hasSource || state.projectNameProblem() != nil || state.sourceValidationPending)
-                Text("Saves the project now. You can generate subtitles or create a dub later.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: 720, alignment: .leading)
             .padding(28)
             .frame(maxWidth: .infinity, alignment: .top)
         }
-        .navigationTitle("New Project")
+        .navigationTitle("New Job")
         .onChange(of: state.source) { _, source in
             state.resetSourceInspection()
             thumbnail = nil
-            if !proposedNameFromSource.isEmpty && state.projectName == proposedNameFromSource {
-                state.projectName = ""
-            }
-            guard state.projectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  !source.isEmpty else {
-                if source.hasPrefix("/") { state.inspectSource() }
-                return
-            }
-            if source.hasPrefix("/") {
-                state.projectName = URL(fileURLWithPath: source).deletingPathExtension().lastPathComponent
-                    .replacingOccurrences(of: "_", with: " ")
-                proposedNameFromSource = state.projectName
-                state.inspectSource()
-            }
+            if source.hasPrefix("/") { state.inspectSource() }
         }
-        .onChange(of: state.sourceInspection?.source) { _, _ in
-            if let inspection = state.sourceInspection, inspection.kind == "url",
-               state.projectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                state.projectName = inspection.title
-                proposedNameFromSource = inspection.title
-            }
-            loadThumbnail()
-        }
+        .onChange(of: state.sourceInspection?.source) { _, _ in loadThumbnail() }
     }
 
     private var languageName: String {
@@ -210,28 +183,17 @@ struct NewProjectView: View {
 
     private var identitySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("2", "Name and target")
+            sectionTitle("2", "Language and voice")
             GroupBox {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Project name").fontWeight(.medium)
-                    TextField("For example, Episode 1", text: $state.projectName)
-                        .textFieldStyle(.roundedBorder)
-                    if let issue = state.projectNameProblem() {
-                        Label(issue, systemImage: "exclamationmark.circle")
-                            .font(.caption).foregroundStyle(.orange)
-                        if let suggested = state.suggestedProjectName {
-                            Button("Use \(suggested)") { state.projectName = suggested }
-                                .buttonStyle(.link)
-                        }
-                    }
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("First dub language").fontWeight(.medium)
+                            Text("Target language").fontWeight(.medium)
                             Text("The source language is detected automatically.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Picker("First dub language", selection: $state.targetLanguage) {
+                        Picker("Target language", selection: $state.targetLanguage) {
                             Text("English").tag("en")
                             Text("Spanish").tag("es")
                             Text("French").tag("fr")
@@ -245,6 +207,18 @@ struct NewProjectView: View {
                             Text("Arabic").tag("ar")
                         }
                         .labelsHidden().frame(width: 165)
+                    }
+                    if state.pipelineProfile == "quality_v1" {
+                        QualityVoicePicker()
+                    } else {
+                        Picker("Voice engine", selection: $state.voiceProvider) {
+                            ForEach(VoiceProvider.allCases) { Text($0.title).tag($0) }
+                        }
+                        if state.voiceProvider == .kokoro {
+                            Picker("Kokoro voice", selection: $state.kokoroVoice) {
+                                ForEach(SettingsView.kokoroVoices, id: \.self) { Text($0).tag($0) }
+                            }
+                        }
                     }
                     if !state.outputFolder.isEmpty {
                         HStack {
@@ -264,7 +238,7 @@ struct NewProjectView: View {
 
     private var expectations: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("When you start the first dub").font(.headline)
+            Text("Job outputs").font(.headline)
             Label("Source language and speakers detected automatically", systemImage: "waveform.badge.magnifyingglass")
             Label("Source and translated subtitles saved before voice generation", systemImage: "captions.bubble")
             Label("Final output: dubbed video and subtitle files", systemImage: "film.stack")
@@ -295,21 +269,6 @@ struct NewProjectView: View {
         }
     }
 
-    private var detailsSection: some View {
-        DisclosureGroup("Advanced project settings", isExpanded: $detailsExpanded) {
-            VStack(alignment: .leading, spacing: 12) {
-                labeledField("Series identifier", placeholder: "Optional", text: $state.seriesID)
-                HStack(alignment: .bottom, spacing: 10) {
-                    labeledField("Output folder", placeholder: "Choose a folder", text: $state.outputFolder)
-                    Button("Choose…") { state.chooseOutputFolder() }
-                }
-            }
-            .padding(.top, 12)
-        }
-        .padding(16)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
-    }
-
     private func sectionTitle(_ number: String, _ title: String) -> some View {
         HStack(spacing: 9) {
             Text(number)
@@ -318,14 +277,6 @@ struct NewProjectView: View {
                 .frame(width: 23, height: 23)
                 .background(.tint, in: Circle())
             Text(title).font(.headline)
-        }
-    }
-
-    private func labeledField(_ label: String, placeholder: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.callout).foregroundStyle(.secondary)
-            TextField(placeholder, text: text)
-                .textFieldStyle(.roundedBorder)
         }
     }
 

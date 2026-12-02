@@ -58,7 +58,7 @@ DEFAULTS = {
     "translation_model_path": "", "translation_adapter_sha256": HY_ADAPTER_SHA256,
     "review_provider": "local", "cloud_review_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
     "cloud_review_model": "qwen3.8-max-0902", "allow_cloud": False,
-    "voice_engine": "qwen", "qwen_speaker": "Aiden", "american_female_fallback": True,
+    "voice_engine": "kokoro", "qwen_speaker": "Aiden", "american_female_fallback": True,
     "maximum_speed": 1.5, "normal_speed": 1.15, "urgent_speed": 1.25,
     "expressive_speed": 1.10, "allow_rescue_speed": True,
     "on_screen_borrow": 0.25, "off_screen_borrow": 0.6, "speaker_guard": 0.08,

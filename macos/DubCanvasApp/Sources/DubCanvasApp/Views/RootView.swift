@@ -3,19 +3,12 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.openWindow) private var openWindow
-    @SceneStorage("workspaceProjectID") private var savedProjectID = ""
-    @SceneStorage("workspaceDestination") private var savedDestination = "overview"
-
     var body: some View {
         NavigationSplitView {
             List(selection: $state.selection) {
                 if let project = state.currentProject {
                     Section(project.displayName) {
                         sidebarRow(.overview)
-                        sidebarRow(.media)
-                        sidebarRow(.subtitles)
-                        sidebarRow(.characters)
-                        sidebarRow(.dubs)
                         ForEach(project.dubs) { dub in
                             NavigationLink(value: SidebarDestination.dub(dub.id)) {
                                 HStack(spacing: 8) {
@@ -38,26 +31,19 @@ struct RootView: View {
                             }
                             .help("\(dub.title) · \(dub.status.capitalized) · \(dub.language.uppercased())")
                         }
-                        Button {
-                            state.outputMode = .dub
-                            state.dubName = ""
-                            state.selection = .newDub
-                        } label: {
-                            Label("New Dub", systemImage: "plus.circle.fill")
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(project.status == "running" || state.activeJobID != nil)
                     }
+                }
+                if state.currentProject == nil && state.activeJobID == nil && !state.jobStartPending {
+                    sidebarRow(.newProject)
                 }
                 Section("App") {
                     Button { openWindow(id: "welcome") } label: {
-                        Label("All Projects", systemImage: "square.stack.3d.up")
+                        Label("All Jobs", systemImage: "square.stack.3d.up")
                     }.buttonStyle(.plain)
                     Button {
                         openWindow(id: "workspace", value: WorkspaceRequest.newProject(in: state.outputFolder))
                     } label: {
-                        Label("New Project", systemImage: "folder.badge.plus")
+                        Label("New Job", systemImage: "folder.badge.plus")
                     }.buttonStyle(.plain)
                     sidebarRow(.activity)
                     sidebarRow(.settings)
@@ -74,7 +60,7 @@ struct RootView: View {
                         if state.activeJobID != nil || state.startPending || state.jobStartPending {
                             Button { state.selection = state.currentProject == nil ? .projects : .overview } label: {
                                 Label(state.statusText, systemImage: "hourglass")
-                            }.help("Show project progress")
+                            }.help("Show job progress")
                         }
                         Button { state.runSystemCheck() } label: {
                             Label("System Check", systemImage: "stethoscope")
@@ -87,30 +73,6 @@ struct RootView: View {
             SystemCheckSheet().environmentObject(state)
         }
         .onChange(of: state.settingsSnapshot) { _, _ in state.savePreferences() }
-        .onChange(of: state.selection) { _, destination in
-            if destination == .newDub { state.outputMode = .dub }
-            if destination == .newSubtitles { state.outputMode = .subtitles }
-            if state.currentProject != nil, let destination {
-                savedDestination = destination.storageKey
-            }
-        }
-        .onChange(of: state.currentProject?.id) { _, projectID in
-            guard let projectID else { return }
-            if savedProjectID == projectID {
-                if let destination = SidebarDestination(storageKey: savedDestination) {
-                    switch destination {
-                    case .dub(let id), .review(let id):
-                        state.selection = state.currentProject?.dubs.contains(where: { $0.id == id }) == true
-                            ? destination : .overview
-                    default:
-                        state.selection = destination
-                    }
-                }
-            } else {
-                savedProjectID = projectID
-                savedDestination = "overview"
-            }
-        }
     }
 
     private func sidebarRow(_ destination: SidebarDestination) -> some View {
@@ -125,21 +87,23 @@ struct RootView: View {
         switch state.selection ?? .projects {
         case .projects:
             ContentUnavailableView {
-                Label("Choose a Project", systemImage: "folder")
+                Label("Choose a Job", systemImage: "folder")
             } description: {
-                Text("Open a project from the welcome window.")
+                Text("Open a job from the welcome window.")
             } actions: {
-                Button("Show Projects") { openWindow(id: "welcome") }
+                Button("Show Jobs") { openWindow(id: "welcome") }
             }
         case .newProject: NewProjectView()
-        case .processing: ProjectWorkspaceView()
-        case .overview, .media, .dubs: ProjectWorkspaceView()
-        case .subtitles: ProjectSubtitlesView()
+        case .processing: ProcessingView()
+        case .overview:
+            if let dub = state.currentProject?.dubs.first, state.activeJobID == nil, !state.jobStartPending {
+                DubDetailsView(dubID: dub.id)
+            } else {
+                ProcessingView()
+            }
         case .dub(let id): DubDetailsView(dubID: id)
         case .review(let id): DubReviewView(dubID: id)
-        case .newDub, .newSubtitles: NewDubView()
         case .characters: CharactersView()
-        case .projectSettings: ProjectSettingsView()
         case .activity: ActivityView()
         case .settings: SettingsView()
         }

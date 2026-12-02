@@ -3,71 +3,21 @@ import SwiftUI
 enum SidebarDestination: Hashable {
     case newProject
     case overview
-    case media
-    case subtitles
-    case dubs
     case dub(String)
     case review(String)
-    case projectSettings
-    case newDub
-    case newSubtitles
     case projects
     case processing
     case characters
     case activity
     case settings
 
-    var storageKey: String {
-        switch self {
-        case .dub(let id): "dub:\(id)"
-        case .review(let id): "review:\(id)"
-        case .overview: "overview"
-        case .media: "media"
-        case .subtitles: "subtitles"
-        case .characters: "characters"
-        case .dubs: "dubs"
-        case .newDub: "newDub"
-        case .newSubtitles: "newSubtitles"
-        case .activity: "activity"
-        case .settings: "settings"
-        case .projectSettings: "projectSettings"
-        case .processing: "processing"
-        case .projects: "projects"
-        case .newProject: "newProject"
-        }
-    }
-
-    init?(storageKey: String) {
-        if storageKey.hasPrefix("dub:") { self = .dub(String(storageKey.dropFirst(4))); return }
-        if storageKey.hasPrefix("review:") { self = .review(String(storageKey.dropFirst(7))); return }
-        switch storageKey {
-        case "overview": self = .overview
-        case "media": self = .media
-        case "subtitles": self = .subtitles
-        case "characters": self = .characters
-        case "dubs": self = .dubs
-        case "newDub": self = .newDub
-        case "newSubtitles": self = .newSubtitles
-        case "activity": self = .activity
-        case "settings": self = .settings
-        case "projectSettings": self = .projectSettings
-        default: return nil
-        }
-    }
-
     var title: String {
         switch self {
-        case .newProject: "New Project"
+        case .newProject: "New Job"
         case .overview: "Overview"
-        case .media: "Source & Analysis"
-        case .subtitles: "Subtitles"
-        case .dubs: "Dubs"
         case .dub: "Dub Details"
         case .review: "Review"
-        case .projectSettings: "Project Settings"
-        case .newDub: "New Dub"
-        case .newSubtitles: "Generate Subtitles"
-        case .projects: "Projects"
+        case .projects: "Jobs"
         case .processing: "Processing"
         case .characters: "Speakers"
         case .activity: "Activity"
@@ -79,14 +29,8 @@ enum SidebarDestination: Hashable {
         switch self {
         case .newProject: "folder.badge.plus"
         case .overview: "square.grid.2x2"
-        case .media: "film"
-        case .subtitles: "captions.bubble"
-        case .dubs: "waveform"
         case .dub: "waveform.circle"
         case .review: "text.magnifyingglass"
-        case .projectSettings: "slider.horizontal.3"
-        case .newDub: "waveform.badge.plus"
-        case .newSubtitles: "text.badge.plus"
         case .projects: "square.stack.3d.up"
         case .processing: "waveform.path"
         case .characters: "person.2"

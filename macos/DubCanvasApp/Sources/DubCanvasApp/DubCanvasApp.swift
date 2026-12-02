@@ -9,8 +9,8 @@ struct WorkspaceRequest: Codable, Hashable {
         Self(projectID: nil, outputFolder: folder, draftID: UUID())
     }
 
-    static func existing(_ project: ProjectSummary) -> Self {
-        Self(projectID: project.id, outputFolder: project.outputDir, draftID: nil)
+    static func existing(_ project: ProjectSummary, in folder: String) -> Self {
+        Self(projectID: project.id, outputFolder: folder, draftID: nil)
     }
 }
 
@@ -27,7 +27,7 @@ struct DubCanvasApp: App {
             }
             .defaultSize(width: 920, height: 640)
 
-            WindowGroup("Project Workspace", id: "workspace", for: WorkspaceRequest.self) { request in
+            WindowGroup("Dub Job", id: "workspace", for: WorkspaceRequest.self) { request in
                 WorkspaceWindow(request: request)
                     .frame(minWidth: 940, minHeight: 650)
             }
@@ -79,7 +79,7 @@ private struct WorkspaceWindow: View {
                 if request?.projectID == nil,
                    let project = projects.first(where: { $0.id == state.selectedProjectID }) {
                     openedProject = true
-                    request = .existing(project)
+                    request = .existing(project, in: state.outputFolder)
                 }
                 guard !openedProject, let projectID = request?.projectID,
                       let project = projects.first(where: { $0.id == projectID }) else { return }
@@ -101,11 +101,11 @@ private struct ProjectWindowCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Project") {
+            Button("New Job") {
                 openWindow(id: "workspace", value: WorkspaceRequest.newProject(in: libraryState.outputFolder))
             }
             .keyboardShortcut("n", modifiers: .command)
-            Button("Show Projects") { openWindow(id: "welcome") }
+            Button("Show Jobs") { openWindow(id: "welcome") }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
         }
         CommandGroup(after: .appInfo) {

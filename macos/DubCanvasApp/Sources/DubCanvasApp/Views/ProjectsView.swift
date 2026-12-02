@@ -24,7 +24,7 @@ struct ProjectsView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     Text("Welcome to DubCanvas")
                         .font(.largeTitle.bold())
-                    Text("Keep one source and its analysis together. Create as many dub versions as you need inside the project.")
+                    Text("Choose a video and a voice to start a dubbing job.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -40,10 +40,10 @@ struct ProjectsView: View {
             .padding(28)
             .frame(maxWidth: .infinity, alignment: .top)
         }
-        .navigationTitle("Projects")
+        .navigationTitle("Jobs")
         .toolbar {
             Button { state.refreshProjects() } label: {
-                Label("Refresh Projects", systemImage: "arrow.clockwise")
+                Label("Refresh Jobs", systemImage: "arrow.clockwise")
             }
         }
         .task { state.refreshProjects() }
@@ -58,12 +58,12 @@ struct ProjectsView: View {
         }
         .confirmationDialog("Delete \(projectToDelete?.displayName ?? "project")?", isPresented: $confirmDelete) {
             if let projectToDelete {
-                Button("Delete Project and Generated Files", role: .destructive) {
+                Button("Delete Job and Generated Files", role: .destructive) {
                     state.deleteProject(projectToDelete)
                 }
             }
         } message: {
-            Text("This removes the project's subtitles, dubs, cached media, and processing history. The original video file stays on your Mac. This cannot be undone.")
+            Text("This removes the job's subtitles, audio, cached media, and processing history. The original video file stays on your Mac. This cannot be undone.")
         }
     }
 
@@ -74,12 +74,12 @@ struct ProjectsView: View {
                     .font(.system(size: 36))
                     .foregroundStyle(.tint)
                     .accessibilityHidden(true)
-                Text("Start a new project")
+                Text("Start a new job")
                     .font(.title2.bold())
-                Text("Add a video once. Its transcript, speakers and source subtitles stay together for every dub.")
+                Text("Each job produces one dub and its subtitles.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Create New Project", systemImage: "plus") {
+                Button("Create New Job", systemImage: "plus") {
                     openWindow(id: "workspace", value: WorkspaceRequest.newProject(in: state.outputFolder))
                 }
                     .buttonStyle(.borderedProminent)
@@ -94,14 +94,14 @@ struct ProjectsView: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("Recent projects")
+                    Text("Recent jobs")
                         .font(.title2.bold())
                     Spacer()
                     Text("\(state.projects.count)")
                         .font(.callout).foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
-                TextField("Search by project name or source", text: $search)
+                TextField("Search by job name or source", text: $search)
                     .textFieldStyle(.roundedBorder)
                 if let error = state.projectDeletionError {
                     Label(error, systemImage: "exclamationmark.triangle")
@@ -110,9 +110,9 @@ struct ProjectsView: View {
 
                 if recentProjects.isEmpty {
                     ContentUnavailableView {
-                        Label(search.isEmpty ? "No projects yet" : "No matching projects", systemImage: "folder")
+                        Label(search.isEmpty ? "No jobs yet" : "No matching jobs", systemImage: "folder")
                     } description: {
-                        Text(search.isEmpty ? "Create a project to keep your video and dub versions together." : "Try a different name or source.")
+                        Text(search.isEmpty ? "Start a job with a video file or link." : "Try a different name or source.")
                     }
                     .frame(minHeight: 230)
                 } else {
@@ -120,7 +120,7 @@ struct ProjectsView: View {
                         ForEach(recentProjects) { project in
                             HStack(spacing: 12) {
                                 Button {
-                                    openWindow(id: "workspace", value: WorkspaceRequest.existing(project))
+                                    openWindow(id: "workspace", value: WorkspaceRequest.existing(project, in: state.outputFolder))
                                 } label: {
                                     HStack(spacing: 12) {
                                     Image(systemName: "folder.fill")
@@ -128,7 +128,7 @@ struct ProjectsView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(project.displayName).fontWeight(.semibold)
                                             .foregroundStyle(.primary)
-                                        Text("\(project.dubs.count) dubs · \(project.statusLabel) · \(project.updatedAt.prefix(10))")
+                                        Text("\(project.statusLabel) · \(project.updatedAt.prefix(10))")
                                             .font(.caption).foregroundStyle(.secondary)
                                         Text(project.source)
                                             .font(.caption).foregroundStyle(.secondary)
@@ -144,7 +144,7 @@ struct ProjectsView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Open \(project.displayName)")
                                 Menu {
-                                    Button("Delete Project…", role: .destructive) {
+                                    Button("Delete Job…", role: .destructive) {
                                         projectToDelete = project
                                         confirmDelete = true
                                     }
@@ -153,7 +153,7 @@ struct ProjectsView: View {
                                     Image(systemName: "ellipsis.circle")
                                 }
                                 .menuStyle(.borderlessButton)
-                                .help("Project actions")
+                                .help("Job actions")
                             }
                             .padding(12)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))

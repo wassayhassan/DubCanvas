@@ -30,6 +30,7 @@ from ..core import (
     run_pipeline,
     _atomic_json_write,
     is_url,
+    is_dub_job_folder,
     validate_media_streams,
     resolve_translation_mode,
 )
@@ -767,6 +768,27 @@ class ApplicationService:
     def list_jobs(self) -> list[dict]:
         with self._lock:
             return [job.to_dict() for job in self._jobs.values()]
+
+    @staticmethod
+    def new_dub_payload(payload: dict) -> dict:
+        root = str(payload.get("output_dir") or "").strip()
+        if not root:
+            raise ValueError("An output folder is required")
+        folder = Path(root).expanduser().resolve() / "Jobs" / ("job_" + uuid.uuid4().hex)
+        return {**payload, "output_dir": str(folder), "mode": "dub"}
+
+    def start_dub_job(self, payload: dict) -> dict:
+        payload = self.new_dub_payload(payload)
+        folder = Path(payload["output_dir"])
+        run = self.start_job(payload)
+        return {"job_id": run, "project_id": folder.name, "output_dir": str(folder)}
+
+    def job_history(self, output_dir: str) -> list[dict]:
+        rows = self.list_projects(output_dir)
+        for folder in (Path(output_dir).expanduser() / "Jobs").glob("job_*"):
+            if is_dub_job_folder(folder) and folder.is_dir() and not folder.is_symlink():
+                rows.extend(self.list_projects(str(folder)))
+        return rows
 
     def list_projects(self, output_dir: str) -> list[dict]:
         if not str(output_dir or "").strip():

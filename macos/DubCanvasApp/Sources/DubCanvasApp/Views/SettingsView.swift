@@ -4,7 +4,7 @@ struct SettingsView: View {
     @EnvironmentObject private var state: AppState
     @State private var selectedTab = "general"
 
-    private let kokoroVoices = [
+    static let kokoroVoices = [
         "auto", "af_heart", "af_bella", "af_sarah", "af_sky",
         "am_adam", "am_michael", "bf_emma", "bf_isabella", "bm_george", "bm_lewis",
     ]
@@ -42,7 +42,7 @@ struct SettingsView: View {
 
     private var general: some View {
         Form {
-            Section("Project Defaults") {
+            Section("Job Defaults") {
                 LabeledContent("Output folder") {
                     HStack {
                         TextField("Output folder", text: $state.outputFolder)
@@ -51,18 +51,6 @@ struct SettingsView: View {
                         Button("Choose…") {
                             state.chooseOutputFolder()
                         }
-                    }
-                }
-
-                LabeledContent("Series ID") {
-                    TextField("Optional default series ID", text: $state.seriesID)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(minWidth: 300)
-                }
-
-                Picker("Output", selection: $state.outputMode) {
-                    ForEach(OutputMode.allCases) { item in
-                        Text(item.title).tag(item)
                     }
                 }
 
@@ -253,7 +241,7 @@ struct SettingsView: View {
                 if state.voiceProvider == .kokoro || state.voiceProvider == .auto {
                     LabeledContent("Kokoro voice") {
                         Picker("Kokoro voice", selection: $state.kokoroVoice) {
-                            ForEach(kokoroVoices, id: \.self) { voice in
+                            ForEach(Self.kokoroVoices, id: \.self) { voice in
                                 Text(voice == "auto" ? "Automatic by character" : voice)
                                     .tag(voice)
                             }

@@ -7,7 +7,6 @@ struct DubDetailsView: View {
     let dubID: String
     @State private var player: AVPlayer?
     @State private var sourceCuePlayer: AVPlayer?
-    @State private var confirmDelete = false
     @State private var showingExport = false
     @State private var advancedExpanded = false
     @State private var configExpanded = false
@@ -84,7 +83,7 @@ struct DubDetailsView: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text("The finished video is missing from its saved location.")
                                     .foregroundStyle(.orange)
-                                Button("Show Project Folder") {
+                                Button("Show Job Folder") {
                                     if let project = state.currentProject {
                                         NSWorkspace.shared.open(URL(fileURLWithPath: project.outputDir))
                                     }
@@ -141,7 +140,7 @@ struct DubDetailsView: View {
                                     Label(assignment, systemImage: "person.wave.2")
                                         .font(.caption)
                                 }
-                                Button("View Project Speakers") {
+                                Button("View Speakers") {
                                     state.selection = .characters
                                 }
                             }
@@ -303,25 +302,13 @@ struct DubDetailsView: View {
                             }
                             .disabled(state.activeJobID != nil || state.jobStartPending)
                         }
-                        Button("Regenerate as New Version", systemImage: "arrow.clockwise") {
-                            state.regenerate(dub)
-                        }
-                        Spacer()
-                        Button("Delete Dub", systemImage: "trash", role: .destructive) {
-                            confirmDelete = true
-                        }.disabled(dub.status == "running" || dub.id == "legacy")
                     }
                 }
                 .frame(maxWidth: 900, alignment: .leading)
                 .padding(28)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
-                .confirmationDialog("Delete \(dub.title)?", isPresented: $confirmDelete) {
-                    Button("Delete Dub and Its Files", role: .destructive) { state.deleteDub(dub) }
-                } message: {
-                    Text("This removes this dub's version folder. Shared source media and other dubs stay in the project.")
-                }
                 .sheet(isPresented: $showingExport) {
-                    DubExportView(projectName: state.currentProject?.displayName ?? "Project", dub: dub)
+                    DubExportView(projectName: state.currentProject?.displayName ?? "Job", dub: dub)
                         .frame(minWidth: 520)
                 }
                 .onAppear { loadPlayer(dub); loadReview(dub) }
