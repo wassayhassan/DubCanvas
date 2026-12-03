@@ -131,6 +131,7 @@ def config_from_dict(payload: Dict[str, Any]) -> Config:
         pipeline_profile=profile,
         quality_settings=quality,
         mode=str(data.get("mode") or "dub"),
+        requested_output=str(data.get("requested_output") or ""),
         target_language=target_language,
         source_language=source_language,
         asr_provider=asr_provider,
@@ -450,6 +451,8 @@ class ApplicationService:
             raise ValueError("Whisper direct translation only supports English; choose an LLM or Ollama.")
         job_id = "job_" + uuid.uuid4().hex[:12]
         dub_id = "dub_" + uuid.uuid4().hex[:12] if not analysis and config.mode == "dub" else ""
+        if not analysis and config.mode == "subtitles" and is_dub_job_folder(config.output_dir):
+            dub_id = "sub_" + uuid.uuid4().hex[:12]
         config.version_id = dub_id or ("sub_" + uuid.uuid4().hex[:12] if not analysis else "")
         record = JobRecord(
             id=job_id,
@@ -693,6 +696,28 @@ class ApplicationService:
             with capture_model_output(diagnostics):
                 results = analyze_only(config, progress, runner) if analysis else run_pipeline(config, progress, runner)
             runner.check_cancel()
+            if config.requested_output:
+                files = {}
+                if config.requested_output in {"both", "dub"}:
+                    files["dubbed_video"] = results["dubbed_video"]
+                if config.requested_output in {"both", "srt"}:
+                    files["translated_srt"] = results["translated_srt"]
+                exports = config.output_dir / "exports"
+                exports.mkdir(exist_ok=True)
+                for kind, source in files.items():
+                    destination = exports / Path(source).name
+                    temp = destination.with_suffix(destination.suffix + ".tmp")
+                    temp.unlink(missing_ok=True)
+                    try:
+                        try:
+                            os.link(source, temp)
+                        except OSError:
+                            shutil.copyfile(source, temp)
+                        os.replace(temp, destination)
+                    finally:
+                        temp.unlink(missing_ok=True)
+                    files[kind] = destination
+                results = files
             record.result = {str(k): str(v) for k, v in results.items()}
             if store:
                 store.finish(status="completed", artifacts=record.result, dub_id=config.version_id)
@@ -781,6 +806,21 @@ class ApplicationService:
         payload = self.new_dub_payload(payload)
         folder = Path(payload["output_dir"])
         run = self.start_job(payload)
+        return {"job_id": run, "project_id": folder.name, "output_dir": str(folder)}
+
+    def start_named_job(self, payload: dict) -> dict:
+        root = Path(payload["output_dir"]).expanduser().resolve()
+        name = str(payload["dub_name"]).strip()
+        choice = payload["requested_output"]
+        if not name or choice not in {"srt", "dub", "both"}:
+            raise ValueError("Choose a job name and an output type.")
+        with folder_lock(root):
+            if any(row["name"].strip().casefold() == name.casefold() for row in self.job_history(str(root))):
+                raise ValueError(f"A job named {name!r} already exists.")
+            settings = self.new_dub_payload(payload)
+            folder = Path(settings["output_dir"])
+            settings["mode"] = "subtitles" if choice == "srt" else "dub"
+            run = self.start_job(settings)
         return {"job_id": run, "project_id": folder.name, "output_dir": str(folder)}
 
     def job_history(self, output_dir: str) -> list[dict]:

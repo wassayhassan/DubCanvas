@@ -259,8 +259,12 @@ def _doctor(service: ApplicationService) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
     service = ApplicationService(event_sink=_print_event)
+    arguments = sys.argv[1:] if argv is None else argv
+    if not arguments:
+        from .interactive_cli import menu
+        return menu(service, default_output_dir())
+    args = parser.parse_args(arguments)
 
     if args.command == "quality-check":
         from .quality_models import options, setup_issues

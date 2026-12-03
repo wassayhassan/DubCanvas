@@ -44,10 +44,19 @@ Optional local voice engines: `zsh macos/install_voice_engines.sh`.
 The CLI supports macOS, Linux, and Windows. On Linux or Windows, install FFmpeg/ffprobe, then run `bash setup-cross-platform.sh` or `.\setup-cross-platform.ps1`. Activate the installed environment before running:
 
 ```bash
+python -m dubcanvas
 python -m dubcanvas doctor
 python -m dubcanvas run /path/to/video.mp4 -o ./output --target-language en
 python -m dubcanvas --help
 ```
+
+With no arguments, choose **Create new**, **Resume**, **List jobs**, or **Exit**.
+Create asks for a unique job name, a video file or URL, the output (translated SRT,
+dubbed video, or both), and a target language. Voice settings appear for video
+outputs. English defaults to Kokoro. Press **Ctrl+C** during processing to pause.
+From the same working directory, choose **Resume** and enter the displayed job ID.
+The menu lists resumable jobs with their names and IDs. Selected deliverables are
+in each job's `exports/` folder. Processing files stay available for retries.
 
 The legacy `python -m anime_dubber.cli` command still works. Existing `AnimeDubberOutput` folders remain supported; use `-o` to select a different output folder.
 
