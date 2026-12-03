@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from ..core import source_key
+from ..core import is_dub_job_folder, source_key
 
 
 def _now() -> str:
@@ -97,7 +97,7 @@ def _upgrade(data: dict) -> dict:
 
 
 class ProjectStore:
-    """Small durable manifest used by both SwiftUI and CLI.
+    """Small durable manifest used by CLI jobs.
 
     Heavy work stays in .anime_dubber_work; this directory is intentionally
     lightweight so the Projects screen can load without scanning media caches.
@@ -189,6 +189,8 @@ class ProjectStore:
         old = self.load()
         if old.get("source") and old["source"] != str(config.get("source") or ""):
             raise ValueError("A different source video already uses this project ID in this output folder. Choose a different output folder.")
+        if is_dub_job_folder(self.output_dir) and (not dub_id or (old.get("dubs") and not retry)):
+            raise ValueError("This job holds one dub. Resume it or start a new job.")
         created_at = old.get("created_at") or now
         runs = list(old.get("runs") or [])
         runs.append({
@@ -205,7 +207,7 @@ class ProjectStore:
             "source": str(config.get("source") or ""),
             "source_title": str(old.get("source_title") or ""),
             "series_id": str(config.get("series_id") or old.get("series_id") or ""),
-            "name": old.get("name") or self._default_name(str(config.get("source") or "")),
+            "name": old.get("name") or (name if is_dub_job_folder(self.output_dir) else "") or self._default_name(str(config.get("source") or "")),
             "output_dir": str(self.output_dir),
             "status": "running",
             "stage": "preparing",

@@ -120,7 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
     caps = sub.add_parser("capabilities", help="Show detected platform/provider capabilities")
     caps.add_argument("--json", action="store_true")
 
-    projects = sub.add_parser("projects", help="List source projects and their dub versions")
+    projects = sub.add_parser("jobs", aliases=["projects"], help="List saved jobs")
     projects.add_argument("-o", "--output", default=default_output_dir())
     create = sub.add_parser("new-project", help="Register a source video before processing")
     create.add_argument("source")
@@ -259,8 +259,12 @@ def _doctor(service: ApplicationService) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
     service = ApplicationService(event_sink=_print_event)
+    arguments = sys.argv[1:] if argv is None else argv
+    if not arguments:
+        from .interactive_cli import menu
+        return menu(service, default_output_dir())
+    args = parser.parse_args(arguments)
 
     if args.command == "quality-check":
         from .quality_models import options, setup_issues
@@ -285,8 +289,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(caps, indent=2))
         return 0
 
-    if args.command == "projects":
-        print(json.dumps(service.list_projects(args.output), indent=2))
+    if args.command in {"jobs", "projects"}:
+        print(json.dumps(service.job_history(args.output), indent=2))
         return 0
     if args.command == "new-project":
         print(json.dumps(service.create_project(args.output, args.source, args.name, args.series_id), indent=2))
@@ -346,7 +350,10 @@ def main(argv: list[str] | None = None) -> int:
 
     analysis = args.command == "analyze"
     try:
-        job = service.run_sync(_payload(args), analysis=analysis)
+        payload = _payload(args)
+        if not analysis and payload["mode"] == "dub":
+            payload = service.new_dub_payload(payload)
+        job = service.run_sync(payload, analysis=analysis)
     except KeyboardInterrupt:
         print("\nCancelled.", file=sys.stderr)
         return 130

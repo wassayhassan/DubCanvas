@@ -1,42 +1,17 @@
 # DubCanvas
 
-Create subtitles and multilingual video dubs on your Mac. Each project contains one source video and multiple dub versions, so you can try another language or voice without repeating source analysis.
+DubCanvas is a command-line tool for creating translated subtitles and dubbed video.
 
-## Install
+## Install on an Apple Silicon Mac
 
-**Requires Apple Silicon and macOS 14 or later.**
-
-1. Download the latest ZIP from [Releases](https://github.com/wassayhassan/DubCanvas/releases/tag/app-updates).
-2. Unzip it, move **DubCanvas.app** to **Applications**, and open it.
-3. Choose **Download and Set Up**. The app installs its runtime and tools; Terminal, Homebrew, and Xcode are not required.
-
-Keep an internet connection during setup and initial model downloads. Models can be large. Use **Check for Updates** for authenticated newer builds. Older installations need one manual upgrade to establish the signing key; release owners must complete [signed-update setup](docs/signed-updates.md).
-
-## Make a dub
-
-1. Choose **New Project**, name it, and add a video file or video URL.
-2. Select a target language and start a dub, or create a subtitles-only project.
-3. Follow progress in the project, then preview and export the result.
-4. Choose **New Dub** within the project to try another language or voice.
-
-- **Voices:** English dubs default to Kokoro preset voices. Voice cloning is optional through Chatterbox and source voice references in Advanced. Other languages require a compatible engine, such as Chatterbox Multilingual or ElevenLabs; cloud providers require credentials.
-- **Outputs:** SRT/VTT subtitles, soft subtitles in the exported video, the dub and original audio tracks. Unfit lines keep their subtitle, omit the voice, and appear in a timing review report. Review these before publishing.
-- **Project context:** Add names, terminology and recognition hints in Project Settings. Optional cloud translation requires an endpoint, model, key and explicit dialogue-sharing consent.
-- **Resume:** Keep the project's work folder to reuse analysis and completed stages.
-- **Troubleshooting:** Open **Activity & Logs** to copy or save stage logs. Session and update logs are in `~/Library/Logs/DubCanvas`.
-
-### Experimental quality pipeline
-
-Macs with at least 48 GB memory can opt into the Chinese → English quality pipeline during setup or in **Settings → Quality Pipeline**. It uses additional models and isolated runtimes, and requires a Hugging Face read token and acceptance of speaker-model access conditions. Real-model performance and listening quality on M5 Max have not been benchmarked.
-
-See [quality pipeline setup and limitations](docs/quality-pipeline.md) before enabling it.
-
-## Run from source
+Install Homebrew, then run the following in Terminal.
 
 ```bash
 git clone https://github.com/wassayhassan/DubCanvas.git
 cd DubCanvas
 zsh setup.sh
+source .venv/bin/activate
+python -m dubcanvas
 ```
 
 Optional local voice engines: `zsh macos/install_voice_engines.sh`.
@@ -46,28 +21,35 @@ Optional local voice engines: `zsh macos/install_voice_engines.sh`.
 The CLI supports macOS, Linux, and Windows. On Linux or Windows, install FFmpeg/ffprobe, then run `bash setup-cross-platform.sh` or `.\setup-cross-platform.ps1`. Activate the installed environment before running:
 
 ```bash
+python -m dubcanvas
 python -m dubcanvas doctor
 python -m dubcanvas run /path/to/video.mp4 -o ./output --target-language en
 python -m dubcanvas --help
 ```
 
+With no arguments, choose **Create new**, **Resume**, **List jobs**, or **Exit**.
+Create asks for a unique job name, a video file or URL, the output (translated SRT,
+dubbed video, or both), and a target language. Voice settings appear for video
+outputs. English defaults to Kokoro. Press **Ctrl+C** during processing to pause.
+From the same working directory, choose **Resume** and enter the displayed job ID.
+The menu lists resumable jobs with their names and IDs. Selected deliverables are
+in each job's `exports/` folder. Processing files stay available for retries.
+
 The legacy `python -m anime_dubber.cli` command still works. Existing `AnimeDubberOutput` folders remain supported; use `-o` to select a different output folder.
 
-### Development checks
+### Optional development checks
+
+Pull requests run one CLI smoke test on Ubuntu 24.04 with Python 3.11. It checks the menu, job recovery, and a playable FFmpeg export. To run the broader suite locally:
 
 ```bash
 python -m pip install -r requirements/dev.txt
 python verify_source.py
-ruff check anime_dubber dubcanvas tools macos
+ruff check anime_dubber dubcanvas tools
 pyright
 coverage run --source=anime_dubber -m unittest discover -s tests
 coverage report
 ```
 
-The Python suite focuses on end-to-end media processing, project data and recovery, timing, setup, and update safety. Small helper and configuration checks are intentionally limited to keep maintenance manageable.
+The tests cover CLI jobs, pause and resume, saved output compatibility, and the media pipeline. Install FFmpeg/ffprobe and Rubber Band for the media integration tests.
 
-Install FFmpeg/ffprobe and Rubber Band to exercise media integration tests. On macOS, run `swift test --package-path macos/DubCanvasApp` for the native app. Tests use model substitutes; passing them does not establish real-model dubbing quality.
-
-More detail: [project architecture](docs/PROJECT_WORKSPACE_VNEXT.md) · [macOS interface design](docs/SWIFTUI_REDESIGN_SPEC.md).
-
-Implementation details and limitations: [pipeline improvements](docs/pipeline-improvements.md).
+The optional Chinese-to-English quality profile uses separate model environments on Apple Silicon. See the [quality setup guide](docs/quality-pipeline.md).

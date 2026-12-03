@@ -8,16 +8,6 @@ BandIt v2 DnR-v3 dialogue/music/effects separation → pyannote Community-1 over
 
 Actual adapter execution is not the same as passing a model-quality benchmark. The stage's imports/APIs have been checked against primary implementation sources; model parity, audio quality and hardware performance remain release gates. Read [the requirement checklist](quality-pipeline-checklist.md) for the precise status of each acceptance criterion.
 
-## App-managed installation
-
-Download the current signed app ZIP, move the app into Applications and open it. The first-launch setup screen provisions app-owned Python and model environments through bundled uv, with FFmpeg, Rubber Band and phonemizer tooling inside the app. No user-installed Python, Homebrew, Git or Xcode is required. Model weights are downloaded from their original sources, not bundled. At least 48 GB memory is required for the selected quality models. The user accepts Community-1 access conditions and supplies a Hugging Face read token; the token is stored in Keychain and passed through environment variables, not command-line arguments.
-
-Setup owns ~/Library/Application Support/DubCanvas/Runtime. It saves progress logs under ~/Library/Logs/DubCanvas. A nonblocking process lock prevents duplicate installers. Setup and updates block each other. A native shell supervisor ties bootstrap downloads to the app’s lifetime; the Python installer also monitors its parent and stops active worker process groups on exit. Quitting the app stops installation while preserving completed caches for retry. Validated core requirements are fingerprinted; worker requirements select separate versioned directories. Retrying repairs partial environments and reuses Hub caches. The BandIt transfer prefers a pinned mirror whose bytes match the authors’ published checkpoint MD5 and a recorded SHA-256; it falls back to the original Zenodo URL on failure. The checkpoint remains loaded with weights_only=True. Settings are published atomically only after downloads, adapter checks, speaker access, safe checkpoint loading and configuration preflight pass. These checks still do not prove complete model inference, bilingual quality or M5 performance.
-
-The five model runtimes separate audio MLX 0.31.2, translation MLX 0.31.2/MLX-LM, review MLX 0.32.0/MLX-VLM, BandIt PyTorch on Python 3.13, and pyannote/Kokoro on Python 3.12. Kokoro excludes Python 3.13; combining everything introduces incompatible dependencies. These directories are internal; users do not configure paths. The core app backend remains separate from model workers.
-
-In-app updates preserve managed runtimes and model caches outside the app. Changed core requirements are reconciled before backend jobs start. Existing embedded environments remain supported. Advanced manual settings remain available below the automatic installer in Settings → Quality Pipeline.
-
 ## Manual setup for development on an Apple Silicon Mac
 
 Use native ARM64 Python 3.13 plus Python 3.12 for the diarization/Kokoro environment. Kokoro 0.9.4 explicitly excludes Python 3.13; this was caught by native ARM64 dependency CI. Do not upgrade the existing Chatterbox environment to install this profile.
@@ -42,7 +32,7 @@ BandIt code is Apache-2.0, weights CC-BY-SA-4.0. pyannote weights require accept
 
 The pinned Hy adapter has now received a static source audit; its reviewed SHA-256 is the default checksum. Supply a local model directory. Preflight checks that `config.json` selects exactly `hy_v3.py`, checks its hash, and loads the tokenizer with remote code disabled. This does not establish model parity. The pinned conversion includes the older Tencent HY Community license despite upstream's later Apache-2.0 license update; redistribution remains blocked pending clarification. See [the audit evidence](hy-adapter-audit.md).
 
-Create a quality JSON file with the worker paths from `worker-paths.json` and your audited asset paths/checksums. Complete example keys are available through `anime_dubber.quality_models.DEFAULTS`; `tools/write_quality_settings.py` exports them. The UI has dedicated path controls and an advanced JSON editor.
+Create a quality JSON file with the worker paths from `worker-paths.json` and your audited asset paths/checksums. Complete example keys are available through `anime_dubber.quality_models.DEFAULTS`; `tools/write_quality_settings.py` exports them.
 
 ```sh
 python tools/write_quality_settings.py --output quality-settings.json
@@ -52,11 +42,11 @@ python -m dubcanvas run /path/to/source.mp4 --pipeline-profile quality_v1 --qual
 python -m dubcanvas run /path/to/source.mp4 --pipeline-profile quality_v1 --quality-settings quality-settings.json
 ```
 
-Quality-check verifies configuration/platform/tool presence without downloading models. It is NOT a successful inference test. In the GUI use Settings → Quality Pipeline → Check Quality Setup, then choose the profile before creating a dub. Different language pairs retain the existing providers.
+Quality-check verifies configuration/platform/tool presence without downloading models. It is NOT a successful inference test. Different language pairs retain the existing providers.
 
 ## Safety and localization behavior
 
-Every model worker owns one model stage. Threads and separate project-window backend processes share a model-execution lock. Worker cancellation, deadline and RSS/system budget checks terminate the process; the Metal memory limit is configured separately. RSS is not claimed to be full physical unified-memory accounting. Default worker limit is 36 GB, system target 42 GB, context budget 4,096 tokens.
+Every model worker owns one model stage. Threads and separate CLI processes share a model-execution lock. Worker cancellation, deadline and RSS/system budget checks terminate the process; the Metal memory limit is configured separately. RSS is not claimed to be full physical unified-memory accounting. Default worker limit is 36 GB, system target 42 GB, context budget 4,096 tokens.
 
 Chinese recognition scans original and separated audio even where diarization is silent, preventing VAD-only dropping of short/quiet lines. It retains all hypotheses and provisional source subtitles. Independent recognizers must agree sufficiently; Whisper is a third acoustic opinion, not permission for an LLM to invent dialogue. The provisional 18% normalized disagreement threshold is an engineering heuristic requiring bilingual calibration, not a published confidence probability.
 
@@ -68,7 +58,7 @@ Translation checkpoints include source text, model revision, adapter identity, g
 
 ## Voices, timing and mixing
 
-Qwen uses fixed CustomVoice IDs and instructions for natural, shouted or whispered speech. Voice references are never passed to preset generation. Aiden/Ryan offer English presets; female American presets need audition/validation, with Kokoro available per role. The quality profile's global engine is separate from legacy Provider controls. Per-version overrides do not change project character defaults.
+Qwen uses fixed CustomVoice IDs and instructions for natural, shouted or whispered speech. Voice references are never passed to preset generation. Aiden/Ryan offer English presets; female American presets need audition/validation, with Kokoro available per role. The quality profile's global engine is separate from standard CLI voice settings. Per-version overrides do not change project character defaults.
 
 Optional IndexTTS2.5 cloning requires both `reference_consent=true` and an actual reference clip. Install IndexTTS in its separate environment and configure `clone_python`, `clone_model_dir`, `clone_config`. Native duration factor stays 1.0, so post-processing is the single measured acceleration source. Native duration-search optimization is not promoted until it is validated on the Mac.
 
@@ -84,7 +74,7 @@ The background bed is streamed in 48 kHz float stereo. Samples outside replaceme
 
 ## Cloud options
 
-`allow_cloud` must be a JSON boolean true; strings such as "false" are rejected. The GUI explains the upload and cost. Eleven v4 sends final voice text and a selected voice ID; existing Eleven credentials are supported. Qwen cloud review uses `DUBCANVAS_QWEN_API_KEY` in the backend environment and the selected HTTPS compatible endpoint/model. Neither service is called in local mode. Logs redact credentials. Credentials are not embedded in quality JSON or model-worker requests.
+`allow_cloud` must be a JSON boolean true; strings such as "false" are rejected. Eleven v4 sends final voice text and a selected voice ID; existing Eleven credentials are supported. Qwen cloud review uses `DUBCANVAS_QWEN_API_KEY` in the backend environment and the selected HTTPS compatible endpoint/model. Neither service is called in local mode. Logs redact credentials. Credentials are not embedded in quality JSON or model-worker requests.
 
 Research-date prices: Eleven v4 $0.08/1,000 characters; Qwen3.8-Max-0902 $2/million input + $6/million output. Verify current billing/retention/region terms before use. Cloud billing and output quality have not been tested here because account credentials were not available.
 

@@ -1,3 +1,0 @@
--r requirements.txt
-kokoro==0.9.4
-yt-dlp[default,curl-cffi]

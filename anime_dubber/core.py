@@ -163,6 +163,8 @@ class Config:
     elevenlabs_output_format: str = "pcm_24000"
     voice_overrides: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
+    requested_output: str = ""  # Interactive exports: srt, dub, or both
+
 
 class CommandRunner:
     def __init__(self, progress: Optional[ProgressCallback] = None):
@@ -290,7 +292,13 @@ def sanitize_name(text: str, max_len: int = 80) -> str:
     return (text or "video")[:max_len]
 
 
+def is_dub_job_folder(folder: Path) -> bool:
+    return folder.parent.name == "Jobs" and re.fullmatch(r"job_[0-9a-f]{32}", folder.name) is not None
+
+
 def source_key(source: str, output_dir: Optional[Path] = None) -> str:
+    if output_dir is not None and is_dub_job_folder(Path(output_dir)):
+        return Path(output_dir).name
     p = Path(source).expanduser()
     if p.exists() or p.is_absolute():
         base = sanitize_name(p.stem)
@@ -1371,7 +1379,9 @@ def prepare_tts_clip(
         chatterbox_expressiveness = min(1.5, chatterbox_expressiveness + 0.25)
     elif style == "whispering":
         chatterbox_expressiveness = max(0.0, chatterbox_expressiveness - 0.15)
-    kokoro_voice = str(profile.get("kokoro_voice", "") or config.kokoro_voice).strip()
+    kokoro_voice = str(profile.get("kokoro_voice") or "").strip()
+    if not kokoro_voice or kokoro_voice == "auto":
+        kokoro_voice = config.kokoro_voice
     profile_engine = str(profile.get("tts_provider", "") or "").strip().lower()
     resolved_tts = profile_engine if profile_engine and profile_engine != "inherit" else config.tts_engine
     if config.target_language != "en":
@@ -2369,7 +2379,7 @@ def run_pipeline(config: Config, progress: Optional[ProgressCallback] = None, ru
     from .loudness import match_loudness
     mixed = match_loudness(mixed, audio, runner, progress)
     final = version_dir / f"{key}_{config.target_language.upper()}_DUB.mp4"
-    final = mux_video(video, mixed, final, runner, progress, subtitles=en_srt,
+    final = mux_video(video, mixed, final, runner, progress, subtitles=None if config.requested_output == "dub" else en_srt,
                       source_language=config.source_language, target_language=config.target_language) or final
     results["dubbed_video"] = final
     exported_audio = version_dir / f"{key}_{config.target_language.upper()}_DUB.m4a"

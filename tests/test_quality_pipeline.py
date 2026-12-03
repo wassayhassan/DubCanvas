@@ -245,7 +245,7 @@ class QualityEndToEndTests(unittest.TestCase):
                         "end_time": speech_seconds - .1 if r["language"] == "English" else 1.5}]}
                 if self.role == "translator": return {"text": "Hello"}
                 if self.role == "reviewer": return {"text": '{"passed":true,"errors":[],"terms":[]}'}
-                if self.role == "tts":
+                if self.role == "kokoro":
                     t = np.arange(int(speech_seconds * 48000)) / 48000
                     sf.write(r["output"], .2 * np.sin(2 * np.pi * 440 * t), 48000, subtype="FLOAT")
                     return {"output": r["output"]}

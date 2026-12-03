@@ -1,5 +1,4 @@
 """Integration contracts for cache boundaries, recovery, vocals and release trust."""
-import base64
 import json
 from pathlib import Path
 import tempfile
@@ -80,18 +79,3 @@ class PipelineImprovementsTests(unittest.TestCase):
             windows = timing_windows([Segment(.5,1,'a'),Segment(3,3.5,'b')], intervals, 4)
             self.assertLessEqual(windows[0][1], intervals[0][0])
             self.assertGreaterEqual(windows[1][0], intervals[0][1])
-
-    def test_signed_updates_reject_tampering_unsigned_rollback_and_wrong_key(self):
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-        from macos.update_signing import sign, verify
-        key = Ed25519PrivateKey.generate()
-        private = base64.b64encode(key.private_bytes_raw()).decode()
-        public = base64.b64encode(key.public_key().public_bytes_raw()).decode()
-        manifest = dict(schema=2,revision='a'*40,sourceTimestamp=123,version='4.0',sha256='b'*64)
-        signed = sign(manifest, private, public)
-        verify(signed, public, 122)
-        for invalid, floor in [(manifest,0),(dict(signed,sha256='c'*64),0),(signed,124)]:
-            with self.assertRaises(Exception): verify(invalid,public,floor)
-        other = base64.b64encode(Ed25519PrivateKey.generate().public_key().public_bytes_raw()).decode()
-        with self.assertRaises(Exception): verify(signed,other)
-        with self.assertRaises(ValueError): sign(manifest,private,other)
