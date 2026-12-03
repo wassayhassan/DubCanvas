@@ -97,7 +97,7 @@ def _upgrade(data: dict) -> dict:
 
 
 class ProjectStore:
-    """Small durable manifest used by both SwiftUI and CLI.
+    """Small durable manifest used by CLI jobs.
 
     Heavy work stays in .anime_dubber_work; this directory is intentionally
     lightweight so the Projects screen can load without scanning media caches.

@@ -692,7 +692,7 @@ class ApplicationService:
         try:
             # The application boundary is cross-platform now, while the legacy v3
             # implementation underneath it is still MLX/macOS-specific. Provider
-            # replacement happens without changing the SwiftUI/CLI contracts.
+            # replacement happens without changing the CLI contracts.
             with capture_model_output(diagnostics):
                 results = analyze_only(config, progress, runner) if analysis else run_pipeline(config, progress, runner)
             runner.check_cancel()

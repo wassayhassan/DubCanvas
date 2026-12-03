@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  service-protocol-cli:
+  service-cli:
     name: Python ${{ matrix.os }} ${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -53,7 +53,7 @@ jobs:
 
       - name: Lint and check maintained module types
         run: |
-          ruff check anime_dubber dubcanvas tools macos
+          ruff check anime_dubber dubcanvas tools
           pyright
       - name: Test application service boundary and measure coverage
         run: |
@@ -68,8 +68,6 @@ jobs:
       - name: CLI help smoke test
         run: python -m dubcanvas --help
 
-      - name: Backend hello smoke test
+      - name: Interactive CLI smoke test
         shell: bash
-        run: |
-          printf '%s\n' '{"type":"request","id":"1","method":"hello","params":{}}' '{"type":"request","id":"2","method":"shutdown","params":{}}' |
-          python -m anime_dubber.transport.stdio_server
+        run: printf '4\n' | python -m dubcanvas

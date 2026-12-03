@@ -38,21 +38,3 @@ from anime_dubber.providers.tts import premium_voice_status
 for name, ok in premium_voice_status().items():
     print(f"{'✓' if ok else '✗'} {name}")
 PY
-
-echo
-if [[ "${1:-}" != "--no-rebuild" ]]; then
-  echo "Running backend tests after voice-engine installation…"
-  "$PY" -m unittest discover -s tests -v
-fi
-
-echo
-if [[ "${1:-}" == "--no-rebuild" ]]; then
-  echo "The app will be built by setup after this step."
-elif command -v swift >/dev/null 2>&1; then
-  echo "Rebuilding the native app so its bundled backend includes the new voice engines…"
-  /bin/zsh macos/package_app.sh --install
-  echo "Updated the app at the location reported above."
-else
-  echo "Swift is not available. Rebuild the app later with:"
-  echo "  /bin/zsh macos/package_app.sh --install"
-fi
