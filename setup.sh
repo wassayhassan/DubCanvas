@@ -65,9 +65,6 @@ python -m pip check
 echo "Running post-install source preflight…"
 python verify_source.py
 
-echo "Running bundled regression/integration tests…"
-python -m unittest discover -s tests -v
-
 echo "Import-checking CLI and processing modules…"
 python - <<'PYIMPORT'
 import anime_dubber

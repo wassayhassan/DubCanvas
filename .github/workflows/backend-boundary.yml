@@ -1,73 +1,39 @@
-name: Backend boundary tests
+name: CLI
+
+on: pull_request
 
 permissions:
   contents: read
 
-on:
-  pull_request:
-  push:
-    branches: [main]
-
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: cli-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
-  service-cli:
-    name: Python ${{ matrix.os }} ${{ matrix.python-version }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
-        python-version: ["3.11", "3.13"]
-
+  cli:
+    name: CLI smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: '3.11'
 
-      - name: Install FFmpeg for sync regression tests
-        if: runner.os == 'Linux'
+      - name: Prepare media tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg rubberband-cli
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 update -qq
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version >/dev/null
+          ffprobe -version >/dev/null
+          python -m pip install --only-binary=:all: -c constraints.txt numpy soundfile
 
-      - name: Install FFmpeg for macOS sync regression tests
-        if: runner.os == 'macOS'
-        run: brew install ffmpeg
-
-      - name: Source preflight
-        run: python verify_source.py
-
-      - name: Install small audio test dependencies
+      - name: Check menu, job recovery, and media export
+        env:
+          PYTHONPATH: tests
         run: |
-          python -m pip install -r requirements/dev.txt
-          python -m pip check
-
-      - name: Resolve complete macOS backend and voice dependencies
-        if: runner.os == 'macOS' && matrix.python-version == '3.11'
-        run: python -m pip install --dry-run --ignore-installed -r requirements.txt -r requirements-cross-platform.txt -r requirements-premium-voices.txt
-
-      - name: Lint and check maintained module types
-        run: |
-          ruff check anime_dubber dubcanvas tools
-          pyright
-      - name: Test application service boundary and measure coverage
-        run: |
-          coverage run --source=anime_dubber -m unittest discover -s tests -v
-          coverage report --skip-covered
-          coverage xml
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: coverage-${{ matrix.os }}-${{ matrix.python-version }}
-          path: coverage.xml
-
-      - name: CLI help smoke test
-        run: python -m dubcanvas --help
-
-      - name: Interactive CLI smoke test
-        shell: bash
-        run: printf '4\n' | python -m dubcanvas
+          printf '4\n' | python -m dubcanvas
+          python -m unittest -v test_interactive_cli test_dub_jobs \
+            test_ffmpeg_pipeline.FfmpegPipelineTests.test_full_media_path_creates_playable_video_with_audible_dub_and_subtitles

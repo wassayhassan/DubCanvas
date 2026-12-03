@@ -37,7 +37,9 @@ in each job's `exports/` folder. Processing files stay available for retries.
 
 The legacy `python -m anime_dubber.cli` command still works. Existing `AnimeDubberOutput` folders remain supported; use `-o` to select a different output folder.
 
-### Development checks
+### Optional development checks
+
+Pull requests run one CLI smoke test on Ubuntu 24.04 with Python 3.11. It checks the menu, job recovery, and a playable FFmpeg export. To run the broader suite locally:
 
 ```bash
 python -m pip install -r requirements/dev.txt
