@@ -4,69 +4,15 @@ from __future__ import annotations
 import getpass
 import os
 import time
-from pathlib import Path
-from urllib.parse import urlsplit
+
 
 from .application import ApplicationService
 from .languages import TARGET_LANGUAGES
-
-
-def choose(prompt: str, options: list[str], default: str = "") -> str:
-    print(prompt)
-    print("  ".join(f"{i}. {label}" for i, label in enumerate(options, 1)))
-    while True:
-        answer = input(f"Choice [{default}]: " if default else "Choice: ").strip().casefold() or default
-        for i, label in enumerate(options, 1):
-            if answer in {str(i), label.casefold()}:
-                return label
-        print("Enter a listed number or choice.")
-
-
-def video_source() -> str:
-    while True:
-        source = input("Video file or video URL: ").strip().strip("\"'")
-        url = urlsplit(source)
-        if url.scheme in {"http", "https"} and url.hostname:
-            return source
-        path = Path(source).expanduser()
-        if path.is_file():
-            return str(path.resolve())
-        print("Enter an existing file or an HTTP(S) video URL.")
-
-
-def voice_settings(language: str) -> dict:
-    engines = ["kokoro", "chatterbox", "piper", "macos", "elevenlabs", "auto"]
-    if language != "en":
-        engines = ["chatterbox", "elevenlabs", "auto"]
-    engine = choose("Voice engine", engines, engines[0])
-    tts = {"provider": engine}
-    if engine == "kokoro":
-        tts["kokoro_voice"] = input("Kokoro preset (e.g. af_heart, am_adam) [auto]: ").strip() or "auto"
-    elif engine == "piper":
-        while True:
-            model = Path(input("Piper .onnx model file: ").strip().strip("\"'")).expanduser()
-            if model.is_file():
-                tts["piper_model"] = str(model.resolve())
-                break
-            print("Choose an existing Piper model file.")
-    elif engine == "macos":
-        tts["fallback_voice"] = input("macOS voice [system default]: ").strip()
-    elif engine == "elevenlabs":
-        tts["api_key"] = os.environ.get("ELEVENLABS_API_KEY") or getpass.getpass("ElevenLabs API key: ")
-        voice = input("ElevenLabs voice ID [default]: ").strip()
-        if voice:
-            tts["voice_id"] = voice
-    elif engine == "chatterbox":
-        reference = input("Optional reference audio file [skip]: ").strip().strip("\"'")
-        if reference:
-            path = Path(reference).expanduser()
-            if not path.is_file():
-                raise ValueError("Reference audio file does not exist.")
-            tts["chatterbox_reference_audio"] = str(path.resolve())
-    return tts
+from .terminal.prompts import choose, video_source, voice_settings
 
 
 def watch(service: ApplicationService, run: str, job_id: str) -> int:
+    """Wait for the worker to finish saving before reporting a paused job."""
     print(f"Job ID: {job_id}\nPress Ctrl+C to pause and save progress.", flush=True)
     while True:
         try:
@@ -89,6 +35,7 @@ def watch(service: ApplicationService, run: str, job_id: str) -> int:
 
 
 def menu(service: ApplicationService, root: str) -> int:
+    """Route interactive create, list, and resume operations in the selected job store."""
     try:
         while True:
             operation = choose("DubCanvas — choose an operation", ["Create new", "Resume", "List jobs", "Exit"])
@@ -96,6 +43,7 @@ def menu(service: ApplicationService, root: str) -> int:
                 return 0
             rows = service.job_history(root)
             if operation in {"List jobs", "Resume"}:
+                # Older stores can contain multiple dubs under one project ID.
                 if operation == "Resume":
                     rows = [r for r in rows if len(r["dubs"]) == 1 and
                             r["dubs"][0]["status"] in {"failed", "paused", "cancelled"}]
@@ -111,6 +59,7 @@ def menu(service: ApplicationService, root: str) -> int:
                     print("Choose an ID from the resumable jobs.")
                     continue
                 dub = row["dubs"][0]
+                # Saved settings redact credentials, so resume must acquire a fresh key.
                 key = ""
                 if dub["config"].get("elevenlabs_api_key") == "<redacted>":
                     key = os.environ.get("ELEVENLABS_API_KEY") or getpass.getpass("ElevenLabs API key: ")
